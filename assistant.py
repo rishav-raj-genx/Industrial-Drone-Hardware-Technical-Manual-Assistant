@@ -62,11 +62,19 @@ def embed(words, idf):
     return [v / norm for v in vector]
 
 
-def build_index(client):
+def read_manual():
+    if not PDF.is_file():
+        raise FileNotFoundError(f"Place the assigned PDF at {PDF}")
+    if hashlib.sha256(PDF.read_bytes()).hexdigest() != SHA256:
+        raise ValueError("The file differs from the assigned AeroVantage X9 PDF")
     reader = PdfReader(PDF)
     if len(reader.pages) != 50:
         raise ValueError("Expected the assigned 50-page manual")
-    rows = list(chunks(reader))
+    return list(chunks(reader))
+
+
+def build_index(client):
+    rows = read_manual()
     tokens = [terms(f"{title} {body}") for _, title, body in rows]
     df = Counter(word for words in tokens for word in set(words))
     idf = {w: 1 + math.log((1 + len(rows)) / (1 + df[w])) for w in sorted(df)}
@@ -87,10 +95,6 @@ def build_index(client):
 
 @lru_cache(maxsize=1)
 def index():
-    if not PDF.is_file():
-        raise FileNotFoundError(f"Place the assigned PDF at {PDF}")
-    if hashlib.sha256(PDF.read_bytes()).hexdigest() != SHA256:
-        raise ValueError("The file differs from the assigned AeroVantage X9 PDF")
     client = chromadb.PersistentClient(
         path=str(DB), settings=Settings(anonymized_telemetry=False)
     )

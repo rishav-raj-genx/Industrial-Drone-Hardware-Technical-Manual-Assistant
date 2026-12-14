@@ -1,0 +1,57 @@
+name: Test ChromaDB with public assessment examples
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "*.py"
+      - requirements.txt
+      - .github/workflows/assessment.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test-examples:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install project dependencies
+        run: python -m pip install -q -r requirements.txt
+      - name: Run the example tests in a terminal and capture their output
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xterm xvfb xauth imagemagick fonts-dejavu-core
+          cat > "$RUNNER_TEMP/run-tests.sh" <<'SCRIPT'
+          #!/bin/bash
+          echo 'AeroVantage X9  |  ChromaDB test using three public assessment excerpts'
+          echo 'Five queries on a fresh database, then the same queries after reopening it.'
+          echo
+          python -m unittest -v test_assistant.AssessmentTest.test_public_examples 2>&1 | tee results.txt
+          echo "${PIPESTATUS[0]}" > status
+          SCRIPT
+          xvfb-run -a -s '-screen 0 1600x1000x24' bash <<'SCRIPT'
+          set -eu
+          xterm -hold -geometry 108x30+0+0 -fa "DejaVu Sans Mono" -fs 13 -b 20 \
+            -bg '#101d2d' -fg '#e6f3fb' -e bash "$RUNNER_TEMP/run-tests.sh" &
+          for i in {1..120}; do [ -f status ] && break; sleep 1; done
+          cat results.txt
+          test "$(cat status)" = 0
+          sleep 1
+          import -window root -crop 1230x710+0+0 +repage -colors 32 PNG8:execution.png
+          SCRIPT
+      - uses: actions/upload-artifact@v4
+        with:
+          name: example-execution
+          path: execution.png
+          retention-days: 2
+      - name: Collect the screenshot for the README
+        run: |
+          echo "SCREENSHOT_$(base64 -w0 execution.png)_END"

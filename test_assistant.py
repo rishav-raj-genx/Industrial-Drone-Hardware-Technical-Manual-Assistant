@@ -1,12 +1,13 @@
 """Check both the first build and a new Python process using the same ChromaDB."""
 
-import json
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
+import assistant
 from assessment import QUESTIONS
 
 EXPECTED = [
@@ -21,46 +22,62 @@ EXPECTED = [
     {"answer": "[not found]", "sources": []},
 ]
 
-RUN = """
-import json, sys
-from pathlib import Path
-from unittest.mock import patch
+# Only these three public assessment facts are used for an isolated DB smoke test.
+# They are never read by the assistant, or by the full 50-page assessment test.
+EXAMPLES = [
+    (12, "Flight controller diagnostic LED",
+     "3 Rapid Red Flashes followed by 2 Solid Amber Flashes: Indicates a Primary IMU "
+     "Magnetometer Calibration Fault and Compass Interference Lockout (Error Code ERR_IMU_MAG_07)."),
+    (29, "Voltage", "Stage 2 Forced Emergency Return-to-Home (RTH): Triggered automatically "
+     "when any cell drops to a minimum threshold of 3.45 Volts per cell."),
+    (44, "Wind speed", "The AeroVantage X9 is certified for safe industrial flight operations "
+     "in maximum sustained wind speeds of 38 knots (equivalent to 70 km/h or 19.5 m/s)."),
+]
 
-import assistant
-from assessment import QUESTIONS
 
-assistant.DB = Path(sys.argv[1])
-if sys.argv[2] == "reload":
-    patch.object(assistant, "build_index", side_effect=AssertionError("Index rebuilt")).start()
+def check_process(directory, mode, scope):
+    """Exercise the public API in an isolated Python process."""
+    assistant.DB = Path(directory)
+    if scope == "examples":
+        patch.object(assistant, "read_manual", return_value=EXAMPLES).start()
+    if mode == "reload":
+        patch.object(assistant, "build_index", side_effect=AssertionError("Index rebuilt")).start()
 
-results = [assistant.answer(q) for q in QUESTIONS]
-collection, _ = assistant.index()
-assert {m["page"] for m in collection.get(include=["metadatas"])["metadatas"]} == set(range(1, 51))
-for result in results:
-    for page in result["sources"]:
-        documents = collection.get(where={"page": page}, include=["documents"])["documents"]
-        assert any(result["answer"] in text for text in documents)
+    collection, _ = assistant.index()
+    pages = {m["page"] for m in collection.get(include=["metadatas"])["metadatas"]}
+    expected_pages = {row[0] for row in EXAMPLES} if scope == "examples" else set(range(1, 51))
+    if pages != expected_pages:
+        raise AssertionError(f"Unexpected indexed pages: {pages}")
 
-print(json.dumps(results))
-"""
+    for i, question in enumerate(QUESTIONS, 1):
+        result = assistant.answer(question)
+        if result != EXPECTED[i - 1]:
+            raise AssertionError(f"Q{i}: {result!r} != {EXPECTED[i - 1]!r}")
+        for page in result["sources"]:
+            docs = collection.get(where={"page": page}, include=["documents"])["documents"]
+            if not any(result["answer"] in doc for doc in docs):
+                raise AssertionError(f"Q{i}: missing evidence on page {page}")
+        print(f"{mode:6} Q{i}  PASS  {result}")
 
 
 class AssessmentTest(unittest.TestCase):
-    def test_fresh_and_persisted(self):
+    def check_both_runs(self, scope):
         with tempfile.TemporaryDirectory() as directory:
             for mode in ("build", "reload"):
-                output = subprocess.check_output(
-                    [sys.executable, "-c", RUN, directory, mode],
-                    cwd=Path(__file__).resolve().parent,
-                    text=True,
+                subprocess.run(
+                    [sys.executable, __file__, "--check", directory, mode, scope],
+                    check=True,
                 )
-                results = json.loads(output)
-                self.assertEqual(len(results), len(QUESTIONS))
-                for i, (result, expected) in enumerate(zip(results, EXPECTED), 1):
-                    with self.subTest(run=mode, question=i):
-                        self.assertEqual(result, expected)
-                        print(f"{mode:6} Q{i}  PASS  {result}")
+
+    def test_full_manual(self):
+        self.check_both_runs("manual")
+
+    def test_public_examples(self):
+        self.check_both_runs("examples")
 
 
 if __name__ == "__main__":
-    unittest.main()
+    if sys.argv[1:2] == ["--check"]:
+        check_process(*sys.argv[2:])
+    else:
+        unittest.main()
