@@ -9,3 +9,5 @@ __pycache__/
 .env.*
 !.env.example
 aerovantage_x9_drone_manual_50p.pdf
+chroma_db/
+results.json.tmp

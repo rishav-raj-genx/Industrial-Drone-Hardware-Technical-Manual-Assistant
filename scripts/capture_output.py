@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def main() -> None:
     completed = subprocess.run(
-        [sys.executable, "assessment.py"],
+        [sys.executable, "main.py"],
         cwd=ROOT,
         check=True,
         capture_output=True,
@@ -30,7 +30,7 @@ def main() -> None:
         "h1{font:600 24px system-ui;margin:0 0 20px;}"
         "pre{font:15px/1.65 monospace;white-space:pre-wrap;overflow-wrap:anywhere;}"
         "</style><h1>Industrial Drone &amp; Hardware Technical Manual Assistant</h1>"
-        "<pre>$ uv run python assessment.py\n\n"
+        "<pre>$ uv run python main.py\n\n"
         + html.escape(completed.stdout)
         + "</pre></html>"
     )

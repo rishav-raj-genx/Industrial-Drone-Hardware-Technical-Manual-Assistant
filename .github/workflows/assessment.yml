@@ -27,6 +27,6 @@ jobs:
           uv run ruff check .
           uv run ruff format --check .
       - name: Check CLI entry point
-        run: uv run python rag.py --help
+        run: uv run python -m src.ingest --help
       - name: Explain local assessment requirement
-        run: echo 'Full assessment requires the confidential assigned PDF locally. Two complete local verification logs and generated outputs are committed under outputs/.'
+        run: echo 'Full assessment requires the confidential assigned PDF locally. See README.md for the current live provider execution status.'

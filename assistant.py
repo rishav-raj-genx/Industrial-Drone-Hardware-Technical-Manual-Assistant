@@ -1,3 +1,3 @@
-"""Public entry point for the PDF-only AeroVantage X9 assistant."""
+"""Compatibility import for the required RAG interface."""
 
-from rag import answer as answer
+from src.rag import answer as answer

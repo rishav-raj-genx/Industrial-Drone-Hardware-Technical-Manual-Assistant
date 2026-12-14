@@ -1,0 +1,171 @@
+Persisted collection: aerovantage_x9_manual; chunks: 100
+Embedding digest before reloads: f7f95f0555c4cb5bcdebba43f4f6dd4f6228d01dfcb62d4c95d8f1b24e4bcc40
+
+
+Verification pass 1
+
+$ uv run ruff check .
+All checks passed!
+Exit code: 0
+
+$ uv run ruff format --check .
+11 files already formatted
+Exit code: 0
+
+$ uv run python -m src.ingest
+{
+  "collection": "aerovantage_x9_manual",
+  "chunks": 100,
+  "persist_directory": "/Users/apple/Desktop/Industrial Drone & Hardware Technical Manual Assistant/chroma_db"
+}
+
+Loading weights:   0%|          | 0/103 [00:00<?, ?it/s]
+Loading weights: 100%|██████████| 103/103 [00:00<00:00, 13001.88it/s]
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+Exit code: 0
+
+$ uv run pytest -v
+============================= test session starts ==============================
+platform darwin -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- /Users/apple/Desktop/Industrial Drone & Hardware Technical Manual Assistant/.venv/bin/python3
+cachedir: .pytest_cache
+rootdir: /Users/apple/Desktop/Industrial Drone & Hardware Technical Manual Assistant
+configfile: pyproject.toml
+testpaths: tests
+plugins: langsmith-0.16.12, anyio-4.16.0
+collecting ... collected 29 items
+
+tests/test_rag.py::test_pdf_locations PASSED                             [  3%]
+tests/test_rag.py::test_ingestion_and_metadata PASSED                    [  6%]
+tests/test_rag.py::test_live_top_five_retrieval[LED] PASSED              [ 10%]
+tests/test_rag.py::test_live_top_five_retrieval[RTH] PASSED              [ 13%]
+tests/test_rag.py::test_live_top_five_retrieval[wind] PASSED             [ 17%]
+tests/test_rag.py::test_fresh_process_persistence_without_reembedding PASSED [ 20%]
+tests/test_rag.py::test_manifest PASSED                                  [ 24%]
+tests/test_rag.py::test_abstention_guardrail[[not found]] PASSED         [ 27%]
+tests/test_rag.py::test_abstention_guardrail[[NOT FOUND]] PASSED         [ 31%]
+tests/test_rag.py::test_abstention_guardrail[Explanation: [Not Found].] PASSED [ 34%]
+tests/test_rag.py::test_abstention_guardrail[\n[not found]\n] PASSED     [ 37%]
+tests/test_rag.py::test_empty_provider_response_is_error PASSED          [ 41%]
+tests/test_rag.py::test_invalid_question[] PASSED                        [ 44%]
+tests/test_rag.py::test_invalid_question[  ] PASSED                      [ 48%]
+tests/test_rag.py::test_invalid_question[question2] PASSED               [ 51%]
+tests/test_rag.py::test_missing_credentials_is_not_not_found PASSED      [ 55%]
+tests/test_rag.py::test_provider_selection[GOOGLE_API_KEY-google] PASSED [ 58%]
+tests/test_rag.py::test_provider_selection[GROQ_API_KEY-groq] PASSED     [ 62%]
+tests/test_rag.py::test_provider_selection[OPENAI_API_KEY-openai] PASSED [ 65%]
+tests/test_rag.py::test_public_function_with_mocked_generation PASSED    [ 68%]
+tests/test_rag.py::test_success_sources_match_all_five_retrieved_chunks PASSED [ 72%]
+tests/test_rag.py::test_live_generation[Q1] SKIPPED (Live generation...) [ 75%]
+tests/test_rag.py::test_live_generation[Q2] SKIPPED (Live generation...) [ 79%]
+tests/test_rag.py::test_live_generation[Q3] SKIPPED (Live generation...) [ 82%]
+tests/test_rag.py::test_live_generation[Q4] SKIPPED (Live generation...) [ 86%]
+tests/test_rag.py::test_live_generation[Q5] SKIPPED (Live generation...) [ 89%]
+tests/test_rag.py::test_provider_temperature_zero[google-langchain_google_genai.ChatGoogleGenerativeAI] PASSED [ 93%]
+tests/test_rag.py::test_provider_temperature_zero[groq-langchain_groq.ChatGroq] PASSED [ 96%]
+tests/test_rag.py::test_provider_temperature_zero[openai-langchain_openai.ChatOpenAI] PASSED [100%]
+
+=============================== warnings summary ===============================
+<frozen importlib._bootstrap>:488
+<frozen importlib._bootstrap>:488
+  <frozen importlib._bootstrap>:488: DeprecationWarning: builtin type SwigPyPacked has no __module__ attribute
+
+<frozen importlib._bootstrap>:488
+<frozen importlib._bootstrap>:488
+  <frozen importlib._bootstrap>:488: DeprecationWarning: builtin type SwigPyObject has no __module__ attribute
+
+<frozen importlib._bootstrap>:488
+  <frozen importlib._bootstrap>:488: DeprecationWarning: builtin type swigvarlink has no __module__ attribute
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+================== 24 passed, 5 skipped, 5 warnings in 14.46s ==================
+Exit code: 0
+
+$ uv run python main.py
+Configuration error: No LLM API key configured. Set GOOGLE_API_KEY, GROQ_API_KEY, or OPENAI_API_KEY in the local .env file or environment. Never paste keys into chat.
+Exit code: 2
+
+
+Verification pass 2
+
+$ uv run ruff check .
+All checks passed!
+Exit code: 0
+
+$ uv run ruff format --check .
+11 files already formatted
+Exit code: 0
+
+$ uv run python -m src.ingest
+{
+  "collection": "aerovantage_x9_manual",
+  "chunks": 100,
+  "persist_directory": "/Users/apple/Desktop/Industrial Drone & Hardware Technical Manual Assistant/chroma_db"
+}
+
+Loading weights:   0%|          | 0/103 [00:00<?, ?it/s]
+Loading weights: 100%|██████████| 103/103 [00:00<00:00, 11658.08it/s]
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+Exit code: 0
+
+$ uv run pytest -v
+============================= test session starts ==============================
+platform darwin -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- /Users/apple/Desktop/Industrial Drone & Hardware Technical Manual Assistant/.venv/bin/python3
+cachedir: .pytest_cache
+rootdir: /Users/apple/Desktop/Industrial Drone & Hardware Technical Manual Assistant
+configfile: pyproject.toml
+testpaths: tests
+plugins: langsmith-0.16.12, anyio-4.16.0
+collecting ... collected 29 items
+
+tests/test_rag.py::test_pdf_locations PASSED                             [  3%]
+tests/test_rag.py::test_ingestion_and_metadata PASSED                    [  6%]
+tests/test_rag.py::test_live_top_five_retrieval[LED] PASSED              [ 10%]
+tests/test_rag.py::test_live_top_five_retrieval[RTH] PASSED              [ 13%]
+tests/test_rag.py::test_live_top_five_retrieval[wind] PASSED             [ 17%]
+tests/test_rag.py::test_fresh_process_persistence_without_reembedding PASSED [ 20%]
+tests/test_rag.py::test_manifest PASSED                                  [ 24%]
+tests/test_rag.py::test_abstention_guardrail[[not found]] PASSED         [ 27%]
+tests/test_rag.py::test_abstention_guardrail[[NOT FOUND]] PASSED         [ 31%]
+tests/test_rag.py::test_abstention_guardrail[Explanation: [Not Found].] PASSED [ 34%]
+tests/test_rag.py::test_abstention_guardrail[\n[not found]\n] PASSED     [ 37%]
+tests/test_rag.py::test_empty_provider_response_is_error PASSED          [ 41%]
+tests/test_rag.py::test_invalid_question[] PASSED                        [ 44%]
+tests/test_rag.py::test_invalid_question[  ] PASSED                      [ 48%]
+tests/test_rag.py::test_invalid_question[question2] PASSED               [ 51%]
+tests/test_rag.py::test_missing_credentials_is_not_not_found PASSED      [ 55%]
+tests/test_rag.py::test_provider_selection[GOOGLE_API_KEY-google] PASSED [ 58%]
+tests/test_rag.py::test_provider_selection[GROQ_API_KEY-groq] PASSED     [ 62%]
+tests/test_rag.py::test_provider_selection[OPENAI_API_KEY-openai] PASSED [ 65%]
+tests/test_rag.py::test_public_function_with_mocked_generation PASSED    [ 68%]
+tests/test_rag.py::test_success_sources_match_all_five_retrieved_chunks PASSED [ 72%]
+tests/test_rag.py::test_live_generation[Q1] SKIPPED (Live generation...) [ 75%]
+tests/test_rag.py::test_live_generation[Q2] SKIPPED (Live generation...) [ 79%]
+tests/test_rag.py::test_live_generation[Q3] SKIPPED (Live generation...) [ 82%]
+tests/test_rag.py::test_live_generation[Q4] SKIPPED (Live generation...) [ 86%]
+tests/test_rag.py::test_live_generation[Q5] SKIPPED (Live generation...) [ 89%]
+tests/test_rag.py::test_provider_temperature_zero[google-langchain_google_genai.ChatGoogleGenerativeAI] PASSED [ 93%]
+tests/test_rag.py::test_provider_temperature_zero[groq-langchain_groq.ChatGroq] PASSED [ 96%]
+tests/test_rag.py::test_provider_temperature_zero[openai-langchain_openai.ChatOpenAI] PASSED [100%]
+
+=============================== warnings summary ===============================
+<frozen importlib._bootstrap>:488
+<frozen importlib._bootstrap>:488
+  <frozen importlib._bootstrap>:488: DeprecationWarning: builtin type SwigPyPacked has no __module__ attribute
+
+<frozen importlib._bootstrap>:488
+<frozen importlib._bootstrap>:488
+  <frozen importlib._bootstrap>:488: DeprecationWarning: builtin type SwigPyObject has no __module__ attribute
+
+<frozen importlib._bootstrap>:488
+  <frozen importlib._bootstrap>:488: DeprecationWarning: builtin type swigvarlink has no __module__ attribute
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+================== 24 passed, 5 skipped, 5 warnings in 12.15s ==================
+Exit code: 0
+
+$ uv run python main.py
+Configuration error: No LLM API key configured. Set GOOGLE_API_KEY, GROQ_API_KEY, or OPENAI_API_KEY in the local .env file or environment. Never paste keys into chat.
+Exit code: 2
+
+Embedding digest after reloads: f7f95f0555c4cb5bcdebba43f4f6dd4f6228d01dfcb62d4c95d8f1b24e4bcc40
+Document embeddings unchanged across both reloads.
