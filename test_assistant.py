@@ -5,6 +5,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from textwrap import fill
 from unittest.mock import patch
 
 import assistant
@@ -49,6 +50,7 @@ def check_process(directory, mode, scope):
     if pages != expected_pages:
         raise AssertionError(f"Unexpected indexed pages: {pages}")
 
+    print("Fresh database" if mode == "build" else "Reopened database (rebuilding disabled)")
     for i, question in enumerate(QUESTIONS, 1):
         result = assistant.answer(question)
         if result != EXPECTED[i - 1]:
@@ -57,7 +59,10 @@ def check_process(directory, mode, scope):
             docs = collection.get(where={"page": page}, include=["documents"])["documents"]
             if not any(result["answer"] in doc for doc in docs):
                 raise AssertionError(f"Q{i}: missing evidence on page {page}")
-        print(f"{mode:6} Q{i}  PASS  {result}")
+        page = f"p. {result['sources'][0]}" if result["sources"] else ""
+        label = f"  Q{i}  PASS  {page:<7} "
+        print(fill(result["answer"], 100, initial_indent=label, subsequent_indent=" " * len(label)))
+    print()
 
 
 class AssessmentTest(unittest.TestCase):

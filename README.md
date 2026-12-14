@@ -11,7 +11,7 @@ python3.12 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt
 python assessment.py
-python -m unittest -v test_assistant
+python -m unittest -v test_assistant.AssessmentTest.test_full_manual
 ```
 
 The first assessment run builds `.chroma/`. Later runs reuse it. For a single question, import the required function.
@@ -54,6 +54,8 @@ The RTH question refers to Stage 2 on page 29. The Stage 1 warning and Stage 3 a
 
 ## Verification
 
-The test runs the five questions in two separate Python processes using a temporary database. It checks all 50 page numbers, exact answers and source lists, and verifies that every positive answer occurs on its cited page. The second process raises an error if it attempts to rebuild the index.
+Two passes over the text of all 50 pages produced the five answers above. This check used the same chunking, TF-IDF scoring and sentence selection logic with exhaustive cosine search. It produced 242 chunks.
 
-The table records two matching runs of an independent check of the retrieval and extraction logic over text from all 50 pages. The Python/ChromaDB integration test still needs to run with the original PDF.
+To verify ChromaDB without publishing the confidential manual, the [public example test](https://github.com/rishav-raj-genx/Industrial-Drone-Hardware-Technical-Manual-Assistant/actions/runs/49231128533) uses three short assessment excerpts in a temporary collection. It checks the five answers and source lists on a fresh build, then repeats the checks in a separate process that fails if the index is rebuilt. Both runs passed. The examples are confined to the test file.
+
+The full-manual test in the setup instructions also checks coverage of all 50 pages and verifies that each returned answer appears on its cited page. The combined PDF-to-ChromaDB run with the private file remains unverified.

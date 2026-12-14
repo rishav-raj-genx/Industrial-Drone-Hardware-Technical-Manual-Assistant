@@ -17,10 +17,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 6
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
       - name: Install project dependencies
@@ -34,20 +34,23 @@ jobs:
           echo 'AeroVantage X9  |  ChromaDB test using three public assessment excerpts'
           echo 'Five queries on a fresh database, then the same queries after reopening it.'
           echo
-          python -m unittest -v test_assistant.AssessmentTest.test_public_examples 2>&1 | tee results.txt
+          python -m unittest -q test_assistant.AssessmentTest.test_public_examples 2>&1 | tee results.txt
           echo "${PIPESTATUS[0]}" > status
           SCRIPT
           xvfb-run -a -s '-screen 0 1600x1000x24' bash <<'SCRIPT'
           set -eu
           xterm -hold -geometry 108x30+0+0 -fa "DejaVu Sans Mono" -fs 13 -b 20 \
             -bg '#101d2d' -fg '#e6f3fb' -e bash "$RUNNER_TEMP/run-tests.sh" &
+          terminal=$!
           for i in {1..120}; do [ -f status ] && break; sleep 1; done
           cat results.txt
           test "$(cat status)" = 0
           sleep 1
-          import -window root -crop 1230x710+0+0 +repage -colors 32 PNG8:execution.png
+          import -window root -crop 1228x590+0+0 +repage -colors 32 PNG8:execution.png
+          kill "$terminal" || true
+          wait "$terminal" || true
           SCRIPT
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: example-execution
           path: execution.png
