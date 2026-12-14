@@ -4,12 +4,10 @@ import json
 import subprocess
 import sys
 from pathlib import Path
-from unittest.mock import patch
 
 import pymupdf as fitz
 import pytest
 from langchain_chroma import Chroma
-from langchain_core.language_models.fake_chat_models import FakeListChatModel
 
 from src import rag
 from src.ingest import (
@@ -101,127 +99,94 @@ def test_manifest(store: Chroma) -> None:
     assert metadata["chunk_count"] == len(store.get()["ids"])
 
 
-@pytest.mark.parametrize(
-    "text",
-    ["[not found]", "[NOT FOUND]", "Explanation: [Not Found].", "\n[not found]\n"],
-)
-def test_abstention_guardrail(text: str) -> None:
-    assert rag.normalize_output(text, ["Page 12 (p12_c1)"]) == {
-        "answer": "[not found]",
-        "sources": [],
-    }
-
-
-def test_empty_provider_response_is_error() -> None:
-    with pytest.raises(RuntimeError):
-        rag.normalize_output("  ", [])
-
-
 @pytest.mark.parametrize("question", ["", "  ", "x" * 2001])
 def test_invalid_question(question: str) -> None:
     with pytest.raises(ValueError):
         rag.answer(question)
 
 
-def test_missing_credentials_is_not_not_found(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(rag, "load_dotenv", lambda _: False)
-    for key in ["GOOGLE_API_KEY", "GROQ_API_KEY", "OPENAI_API_KEY"]:
-        monkeypatch.delenv(key, raising=False)
-    with pytest.raises(rag.ConfigurationError):
-        rag.provider_config()
-
-
-@pytest.mark.parametrize(
-    "key, provider",
-    [
-        ("GOOGLE_API_KEY", "google"),
-        ("GROQ_API_KEY", "groq"),
-        ("OPENAI_API_KEY", "openai"),
-    ],
-)
-def test_provider_selection(
-    key: str, provider: str, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(rag, "load_dotenv", lambda _: False)
-    for name in ["GOOGLE_API_KEY", "GROQ_API_KEY", "OPENAI_API_KEY"]:
-        monkeypatch.delenv(name, raising=False)
-    monkeypatch.setenv(key, "test-only-placeholder")
-    assert rag.provider_config()[0] == provider
-
-
-def test_public_function_with_mocked_generation(store: Chroma) -> None:
-    # This verifies orchestration and the output guardrail, not live provider quality.
-    model = FakeListChatModel(responses=["[NOT FOUND] No relevant fact."])
-    with (
-        patch.object(rag, "get_llm", return_value=model),
-        patch.object(rag, "get_store", return_value=store),
-    ):
-        assert rag.answer(CASES[4]["question"]) == {
-            "answer": "[not found]",
-            "sources": [],
-        }
-
-
-def test_success_sources_match_all_five_retrieved_chunks(store: Chroma) -> None:
-    query = CASES[2]["question"]
-    model = FakeListChatModel(responses=["3.45 Volts per cell."])
-    hits = store.similarity_search(query, k=5)
-    with (
-        patch.object(rag, "get_llm", return_value=model),
-        patch.object(rag, "get_store", return_value=store),
-    ):
-        actual = rag.answer(query)
-    assert actual == {
-        "answer": "3.45 Volts per cell.",
-        "sources": [
-            f"Page {doc.metadata['page']} ({doc.metadata['chunk_id']})" for doc in hits
-        ],
-    }
-    assert json.loads(json.dumps(actual)) == actual
-
-
 @pytest.mark.parametrize("case", CASES, ids=[case["id"] for case in CASES])
-def test_live_generation(case: AssessmentCase) -> None:
-    try:
-        rag.provider_config()
-    except rag.ConfigurationError:
-        pytest.skip("Live generation requires a configured provider API key.")
+def test_actual_extractive_assessment(case: AssessmentCase) -> None:
     actual = rag.answer(case["question"])
+    assert set(actual) == {"answer", "sources"}
+    assert isinstance(actual["answer"], str)
+    assert isinstance(actual["sources"], list)
     if case["page"] is None:
         assert actual == {"answer": "[not found]", "sources": []}
     else:
-        text = actual["answer"].lower()
-        expected_terms = {
-            "Q1": ["magnetometer", "compass", "err_imu_mag_07"],
-            "Q3": ["3.45"],
-            "Q4": ["38"],
-        }
-        assert all(term in text for term in expected_terms[case["id"]])
-        assert any(
-            source.startswith(f"Page {case['page']} (") for source in actual["sources"]
-        )
-        assert len(actual["sources"]) == 5
+        assert all(term in actual["answer"] for term in case["required_terms"])
+        assert len(actual["sources"]) == 1
+        assert actual["sources"][0].startswith(f"Page {case['page']} (")
+        with fitz.open(find_pdf()) as manual:
+            assert actual["answer"] in " ".join(
+                manual[case["page"] - 1].get_text().split()
+            )
+        chunk_id = actual["sources"][0].split("(")[1].removesuffix(")")
+        documents = rag.get_store().get(ids=[chunk_id])["documents"]
+        assert documents is not None
+        assert actual["answer"] in " ".join(documents[0].split())
 
 
 @pytest.mark.parametrize(
-    "provider, target",
+    "question, term",
     [
-        ("google", "langchain_google_genai.ChatGoogleGenerativeAI"),
-        ("groq", "langchain_groq.ChatGroq"),
-        ("openai", "langchain_openai.ChatOpenAI"),
+        ("What causes the red and amber flashes?", "ERR_IMU_MAG_07"),
+        ("What voltage triggers forced emergency RTH?", "3.45"),
+        ("What is the sustained wind speed limit?", "38 knots"),
+        ("What is the critical auto-land voltage?", "3.30"),
+        ("What is the low voltage warning?", "3.60"),
     ],
 )
-def test_provider_temperature_zero(provider: str, target: str) -> None:
-    rag.get_llm.cache_clear()
-    model = FakeListChatModel(responses=["test response"])
-    try:
-        with (
-            patch.object(rag, "provider_config", return_value=(provider, "test-model")),
-            patch(target, return_value=model) as constructor,
-        ):
-            assert rag.get_llm() is model
-            constructor.assert_called_once_with(
-                model="test-model", temperature=0, timeout=60, max_retries=2
-            )
-    finally:
-        rag.get_llm.cache_clear()
+def test_other_pdf_queries(question: str, term: str) -> None:
+    assert term in rag.answer(question)["answer"]
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "What is the capital of France?",
+        "Who founded DJI Innovations?",
+        "What is the underwater sonar depth rating?",
+        "What do four rapid red flashes followed by two solid amber flashes mean?",
+    ],
+)
+def test_unsupported_questions(question: str) -> None:
+    assert rag.answer(question) == {"answer": "[not found]", "sources": []}
+
+
+def test_runs_without_network_api_keys_or_local_llm() -> None:
+    import os
+
+    environment = {
+        key: value
+        for key, value in os.environ.items()
+        if key not in {"GOOGLE_API_KEY", "GROQ_API_KEY", "OPENAI_API_KEY", "HF_TOKEN"}
+    }
+    environment.update(
+        {
+            "HF_HUB_OFFLINE": "1",
+            "TRANSFORMERS_OFFLINE": "1",
+            "LANGSMITH_TRACING": "false",
+        }
+    )
+    code = """
+import json
+from unittest.mock import patch
+from src.rag import answer
+from src.questions import CASES
+with patch("socket.socket.connect", side_effect=AssertionError("Network connection attempted")):
+    results = [answer(case["question"]) for case in CASES]
+    print(json.dumps(results))
+"""
+    result = subprocess.run(
+        [sys.executable, "-c", code],
+        cwd=ROOT,
+        env=environment,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    actual = json.loads(result.stdout)
+    assert actual[1] == actual[4] == {"answer": "[not found]", "sources": []}
+    assert "3.45" in actual[2]["answer"]
+    assert "38 knots" in actual[3]["answer"]

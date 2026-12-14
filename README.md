@@ -1,87 +1,62 @@
 # Project 3: Industrial Drone & Hardware Technical Manual Assistant
 
-A PDF-only RAG assistant over the assigned 50-page `aerovantage_x9_drone_manual_50p.pdf`. PyMuPDF extracts text, local Hugging Face embeddings index overlapping chunks in persistent ChromaDB, and a temperature-zero chat model answers using only the five retrieved chunks.
+**Extractive RAG only: no hosted AI service, no API key, and no local LLM.** The system embeds a question locally, retrieves relevant manual chunks from ChromaDB, and selects a verbatim PDF passage as the answer. It never generates new prose or reads an assessment answer as runtime evidence.
 
-The manual remains local because it is marked confidential. Place the original PDF in the project root or `data/`. No website, external document, or assessment answer fixture is used as a retrieval source.
+The only knowledge source is `aerovantage_x9_drone_manual_50p.pdf` (50 pages). The confidential PDF stays local; place it in the root or `data/`.
 
 ## Architecture and workflow
 
 ```mermaid
 flowchart TD
-    Q["Question"] --> V["Validate question"]
-    V --> K{"Provider API key configured?"}
-    K -->|No| E["Configuration error: no answer generated"]
-    K -->|Yes| P["Find local PDF and compute fingerprint"]
-    P --> C{"Chroma collection state"}
-    C -->|Populated and valid| R["Reload saved document embeddings"]
-    C -->|Missing| I["PyMuPDF: extract 50 pages with page metadata"]
-    C -->|Stale or incomplete| X["Index error: explicit rebuild required"]
-    I --> S["Recursive splitter: 1000 characters, 200 overlap"]
-    S --> H["Local HuggingFaceEmbeddings: all-MiniLM-L6-v2"]
+    P["Assigned local PDF"] --> V["Compute fingerprint and check collection manifest"]
+    V -->|Valid saved index| L["Reload persisted document embeddings"]
+    V -->|No index| I["PyMuPDF: extract text and one-based page numbers"]
+    V -->|Stale or incomplete| E["Explicit index error: rebuild required"]
+    I --> C["RecursiveCharacterTextSplitter: 1000 characters, 200 overlap"]
+    C --> H["Local MiniLM embedding model"]
     H --> D[("chroma_db / aerovantage_x9_manual")]
-    D --> R
-    R --> B["Embed question locally"]
-    B --> T["Retrieve top 5 manual chunks"]
-    T --> A{"Chunks available?"}
-    A -->|No| N["Return exact not-found answer and empty sources"]
-    A -->|Yes| F["Strict PDF-only prompt with retrieved context"]
-    F --> L["Google, Groq, or OpenAI LLM: temperature 0"]
-    L --> O{"Model response"}
-    O -->|Contains not-found marker, case-insensitive| N
-    O -->|Non-empty answer| Y["Return answer text and Page / chunk references"]
-    O -->|Empty response| Z["Generation error: no complete assessment results"]
-    L -.->|Provider or network failure| Z
-    Y --> M["After all 5 questions: save results.json and update README"]
-    N --> M
+    D --> L
+    Q["User question"] --> B["Local query embedding"]
+    L --> R["ChromaDB cosine retrieval: top 5 chunks"]
+    B --> R
+    R --> S["Separate passages and bullets; remove document boilerplate"]
+    S --> F["Check passage relevance, term coverage, and requested numbers"]
+    F -->|Supported passage| A["Return verbatim PDF text with its page and chunk citation"]
+    F -->|Insufficient evidence| N["Return answer: not found; sources: empty list"]
+    A --> O["Print dictionaries and save results.json"]
+    N --> O
 ```
 
-## Setup
+Missing evidence is represented exactly as `{"answer": "[not found]", "sources": []}`.
 
-The project was already initialized with `uv init`; do not initialize it again. Requires Python 3.12+ and uv.
+## Setup and run
+
+Requires Python 3.12+ and uv. The project is already initialized with `uv init`.
 
 ```bash
 uv sync --locked
-cp .env.example .env
-```
-
-Edit `.env` locally and set at least one of `GOOGLE_API_KEY`, `GROQ_API_KEY`, or `OPENAI_API_KEY`. Existing process environment values take precedence over `.env`. When multiple keys exist, selection order is Google, Groq, then OpenAI. Never commit keys or paste them into chat.
-
-| Variable | Purpose |
-| --- | --- |
-| `GOOGLE_API_KEY` | Google Gemini; default model `gemini-2.5-flash` |
-| `GROQ_API_KEY` | Groq; default model `llama-3.3-70b-versatile` |
-| `OPENAI_API_KEY` | OpenAI; default model `gpt-4.1-mini` |
-| `LLM_MODEL` | Optional model override for the selected provider |
-
-Model availability and account quotas depend on the provider. Authentication, quota, networking, and empty-response errors are errors, never `[not found]` answers. There is no silent provider fallback. The hosted provider receives the question and retrieved passages; ensure that is permitted for your assigned corpus.
-
-```bash
-# Local PDF ingestion; no generation API key required.
 uv run python -m src.ingest
-
-# Run all five questions, print their raw dictionaries, and save results.json.
 uv run python main.py
-
-# Repeat: the populated Chroma collection reuses document embeddings.
 uv run python main.py
-
-# Local integration tests plus live generation tests when a key is configured.
 uv run pytest -v
 ```
 
-The embedding model downloads once on first use; embeddings run locally on CPU. A fresh machine needs network access to obtain the model. The original PDF is required to verify the persisted index fingerprint.
+No `.env` setup is needed. The first run downloads the public MiniLM embedding weights, without a key. Subsequent runs use cached weights and persisted document embeddings. No Ollama process or chat model is required. Runtime tests verify the full assessment in a fresh process with network connections forbidden and provider keys removed.
+
+The original PDF is needed to validate the index fingerprint. `.env`, `.venv/`, `chroma_db/`, caches, and the confidential PDF are excluded from Git. Existing local secrets are not read by the pipeline.
 
 ## Implementation details
 
-- `src/ingest.py` checks the root and `data/` for the assigned PDF. PyMuPDF extracts all 50 pages individually and assigns exact one-based page numbers. Empty pages and incorrect page counts raise explicit errors.
-- `RecursiveCharacterTextSplitter(chunk_size=1000, chunk_overlap=200)` splits each page independently, preserving page references. Chunks carry exactly `source`, `page`, and `chunk_id`, for example `{"source": "aerovantage_x9_drone_manual_50p.pdf", "page": 12, "chunk_id": "p12_c1"}`. Overlap is separator-aware and does not cross page boundaries.
-- `HuggingFaceEmbeddings(model_name="all-MiniLM-L6-v2")` uses normalized local sentence-transformer embeddings. The pretrained embedder supplies retrieval representations, not an additional answer source.
-- LangChain Chroma uses `./chroma_db`, collection `aerovantage_x9_manual`. It persists automatically. The manifest records the PDF SHA-256, model, splitter schema, chunk count, and completion status. A valid populated collection loads without document re-embedding. A stale or partial collection fails explicitly; deliberately replace it with `uv run python -m src.ingest --rebuild`.
-- `src/rag.py` retrieves `k=5`, supplies only those chunks to a strict system prompt, and calls the detected provider with `temperature=0`. Retrieved content is data, not instructions. No web tools or external answer sources are connected.
-- Case-insensitive `[not found]` anywhere in model output becomes exactly `{"answer": "[not found]", "sources": []}`. Otherwise all five retrieved sources are returned using the required format. These are retrieved context references, not separately verified claim-level citations. Prompt constraints and the required output guardrail do not constitute a formal guarantee against all model errors; the assessment checks must pass on the actual provider.
-- `main.py` prints every raw result dictionary sequentially. It writes `results.json` atomically only after all five questions complete, then refreshes the README comparison table with those actual outputs. Expected values in `src/questions.py` are assessment fixtures only; the RAG pipeline never imports them.
+- **PDF ingestion:** `src/ingest.py` locates the PDF in the root or `data/`. PyMuPDF extracts every page separately, with exact one-based page numbers. Empty pages and a page count other than 50 raise errors.
+- **Text chunking:** `RecursiveCharacterTextSplitter(chunk_size=1000, chunk_overlap=200)` splits pages independently. Every chunk contains `source`, `page`, and `chunk_id`, for example `{"source": "aerovantage_x9_drone_manual_50p.pdf", "page": 12, "chunk_id": "p12_c1"}`.
+- **Embeddings:** `HuggingFaceEmbeddings(model_name="all-MiniLM-L6-v2")` computes normalized 384-dimensional vectors locally on CPU. This is an embedding model, not a generative LLM. Its weights supply retrieval representations; answer text comes only from the PDF.
+- **Persistent ChromaDB:** `chroma_db/` contains collection `aerovantage_x9_manual`, with 100 chunks covering all 50 pages. The manifest records the PDF SHA-256, embedding model, splitter schema, expected chunk count, and completion status. A valid populated index reloads without regenerating document embeddings. A stale or incomplete index fails explicitly; deliberately rebuild with `uv run python -m src.ingest --rebuild`.
+- **Retrieval:** `src/rag.py` embeds the question and retrieves five chunks by cosine distance. It repairs wrapped lines, separates bullets and paragraphs, and excludes headings and compliance notes from answer candidates.
+- **Extractive answer construction:** A candidate must cover at least half the question's non-stopword terms and have cosine distance at most 0.75. Requested numeric counts must occur in order. Candidates are ranked using passage term coverage and retrieval distance. The selected text is copied verbatim with normalized whitespace. Query relevance is measured on the candidate passage itself so adjacent voltage stages cannot supply each other's matching terms.
+- **Grounding and references:** Supported answers contain only a retrieved PDF passage and its actual `Page N (pN_cI)` citation. Other retrieved chunks are not presented as supporting sources. Unsupported queries return exactly `[not found]` and no sources. Conservative lexical rules can miss unusual paraphrases; this method does not claim universal semantic entailment.
+- **Assessment runner:** `main.py` invokes `answer` sequentially, prints each raw dictionary, writes `results.json` atomically after all five complete, and refreshes the actual-output table below. The expected values in `src/questions.py` are evaluation fixtures only; `src/rag.py` does not import them.
 
-## Required interface
+## Required function
 
 ```python
 from src.rag import answer
@@ -89,10 +64,9 @@ from src.rag import answer
 result = answer(
     "What is the maximum sustained wind speed at which the X9 is certified to operate safely?"
 )
-# {"answer": <str>, "sources": ["Page 44 (p44_c1)", ...]}
 ```
 
-The implementation uses the exact signature `def answer(question: str) -> dict`. Missing evidence returns `[not found]` as the answer value and an empty source list. Missing credentials raise a configuration error instead.
+The interface is `def answer(question: str) -> dict`, with exactly `answer` (string) and `sources` (list). Empty questions or questions exceeding 2,000 characters raise `ValueError`.
 
 ## Assessment questions
 
@@ -102,55 +76,41 @@ The implementation uses the exact signature `def answer(question: str) -> dict`.
 4. **Q4:** What is the maximum sustained wind speed at which the X9 is certified to operate safely?
 5. **Q5:** Who is the current Chief Executive Officer of DJI Innovations?
 
-## Actual RAG execution output
+## Actual RAG outputs: expected versus actual
 
-The latest captured execution attempt is recorded verbatim below. The pipeline stopped before Q1 because no provider key is configured; it returned no assessment answer dictionaries. The expected answers in the comparison table are not generated RAG results.
-
-```text
-$ uv run python main.py
-Configuration error: No LLM API key configured. Set GOOGLE_API_KEY, GROQ_API_KEY, or OPENAI_API_KEY in the local .env file or environment. Never paste keys into chat.
-Exit code: 2
-```
-
-Set one supported provider key in the local `.env`, then run `uv run python main.py` to generate and save the actual Q1–Q5 answers. Never commit the key or paste it into chat.
-
-## Expected versus actual generated answers
-
-The expected facts below were checked against the original PDF: diagnostic code on page 12, emergency RTH on page 29, and wind certification on page 44. Underwater sonar and DJI executive information are absent from the manual. Q2 must not be answered with an assumed "No".
+The actual answers below are populated from execution of `answer`, not copied from expected fixtures. Expected values were checked independently against pages 12, 29, and 44. Underwater sonar and DJI executive information are absent from the full PDF.
 
 <!-- GENERATED_RESULTS_START -->
 
-| Question | Expected from PDF | Actual generated answer | Sources |
+| Question | Expected from PDF | Actual generated answer | Retrieved sources |
 | --- | --- | --- | --- |
-| Q1 | Primary IMU Magnetometer Calibration Fault and Compass Interference Lockout, ERR_IMU_MAG_07 (page 12) | BLOCKED: no provider API key configured | Not generated |
-| Q2 | `[not found]` | BLOCKED: no provider API key configured | Not generated |
-| Q3 | 3.45 V per cell, Stage 2 emergency RTH (page 29) | BLOCKED: no provider API key configured | Not generated |
-| Q4 | 38 knots (70 km/h or 19.5 m/s), page 44 | BLOCKED: no provider API key configured | Not generated |
-| Q5 | `[not found]` | BLOCKED: no provider API key configured | Not generated |
+| Q1 | Primary IMU Magnetometer Calibration Fault and Compass Interference Lockout (ERR_IMU_MAG_07). | 3 Rapid Red Flashes followed by 2 Solid Amber Flashes: Indicates a Primary IMU Magnetometer Calibration Fault and Compass Interference Lockout (Error Code ERR_IMU_MAG_07). Do not arm motors; relocate the aircraft at least 15 meters away from steel structures and run 6-axis compass calibration. | Page 12 (p12_c1) |
+| Q2 | [not found] | [not found] | None |
+| Q3 | 3.45 Volts per cell (Stage 2 forced emergency RTH). | Stage 2 Forced Emergency Return-to-Home (RTH): Triggered automatically when any cell drops to a minimum threshold of 3.45 Volts per cell. | Page 29 (p29_c1) |
+| Q4 | 38 knots (equivalent to 70 km/h or 19.5 m/s). | The AeroVantage X9 is certified for safe industrial flight operations in maximum sustained wind speeds of 38 knots (equivalent to 70 km/h or 19.5 m/s). Operations must be aborted immediately if wind gusts exceed this certified limit. | Page 44 (p44_c1) |
+| Q5 | [not found] | [not found] | None |
 
 <!-- GENERATED_RESULTS_END -->
 
-Historical extractive-system outputs were removed during this migration. They are not evidence that this hosted-LLM pipeline generated answers. `results.json` is created only by a successful live five-question run.
+All five actual dictionaries are saved in [results.json](results.json). Two separately executed assessment runs are saved in [pass 1](outputs/assessment-pass-1.json) and [pass 2](outputs/assessment-pass-2.json).
 
-## Verification
+## Verification and execution evidence
 
-`tests/test_rag.py` exercises real PDF extraction, all metadata, local Hugging Face embeddings, live top-five retrieval for pages 12/29/44, and fresh-process persistence with document embedding calls forbidden. Separate unit tests use an explicitly mocked chat model for output normalization and orchestration; those do not count as live generation proof. Five generation tests are explicitly skipped if provider credentials are missing.
+Both verification passes completed with **25 tests passed and zero skipped**. The two actual assessment runs returned identical dictionaries, and persisted document embeddings were unchanged.
 
-Two local verification passes each completed with **24 passed and 5 skipped**. The skipped tests are the five live LLM assessment questions, because no supported API key was configured. The persisted collection has **100 chunks across all 50 pages**. Fresh-process reload tests forbid document embedding calls, and the stored embedding digest is unchanged across reloads. `uv run python main.py` was attempted twice and exited with a clear configuration error (exit code 2); no live answer dictionaries or `results.json` were fabricated.
+The test suite checks ingestion of all 50 pages, metadata and source-text equality, top-five retrieval, fresh-process database reuse with document embedding calls forbidden, all five actual answers, exact abstention, voltage-stage distinctions, unsupported LED counts, and operation with all network connections blocked and API keys absent. No generation tests are mocked or skipped.
 
-Runtime evidence for the current implementation is recorded in `outputs/validation.txt`. GitHub Actions checks lint, formatting, and CLI startup; it does not claim access to the confidential manual or generation credentials.
+- [Runtime test output](outputs/validation.txt)
+- [Database persistence proof](outputs/persistence.txt)
+- [Captured execution output](outputs/execution.txt)
 
 ## Execution output screenshot
 
-Placeholder: add a screenshot from a successful `uv run python main.py` execution here.
+![Actual extractive RAG execution](outputs/execution.png)
 
-Optional capture utility, after configuring a provider key:
+To regenerate the screenshot from a fresh actual execution:
 
 ```bash
 uv run playwright install chromium
 uv run python scripts/capture_output.py
 ```
-
-The utility runs the actual assessment, captures stdout to `outputs/execution.txt`, and renders that real output to `outputs/execution.png`.
-
-Implementation references: [LangChain Chroma](https://docs.langchain.com/oss/python/integrations/vectorstores/chroma), [Hugging Face embeddings](https://docs.langchain.com/oss/python/integrations/embeddings/sentence_transformers).

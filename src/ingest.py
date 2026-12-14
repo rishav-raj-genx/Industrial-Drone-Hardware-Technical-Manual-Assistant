@@ -12,6 +12,7 @@ import chromadb
 import pymupdf as fitz
 from chromadb.config import Settings
 from chromadb.errors import NotFoundError
+from huggingface_hub import try_to_load_from_cache
 from langchain_chroma import Chroma
 from langchain_core.documents import Document
 from langchain_huggingface import HuggingFaceEmbeddings
@@ -59,9 +60,15 @@ def load_chunks(pdf: Path | None = None) -> list[Document]:
 
 @lru_cache(maxsize=1)
 def get_embeddings() -> HuggingFaceEmbeddings:
+    cached = all(
+        isinstance(
+            try_to_load_from_cache(f"sentence-transformers/{MODEL}", filename), str
+        )
+        for filename in ["config.json", "model.safetensors"]
+    )
     return HuggingFaceEmbeddings(
         model_name=MODEL,
-        model_kwargs={"device": "cpu"},
+        model_kwargs={"device": "cpu", "local_files_only": cached},
         encode_kwargs={"normalize_embeddings": True},
     )
 

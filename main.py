@@ -7,15 +7,14 @@ import sys
 from pathlib import Path
 
 from src.questions import CASES
-from src.rag import ConfigurationError, answer, provider_config
+from src.rag import answer
 
 ROOT = Path(__file__).resolve().parent
 
 
 def main() -> None:
     try:
-        provider, model = provider_config()
-        print(f"Provider: {provider}; model: {model}", flush=True)
+        print("Mode: local extractive RAG (no LLM, no API key)", flush=True)
         results: list[dict[str, object]] = []
         for case in CASES:
             result = answer(case["question"])
@@ -26,13 +25,10 @@ def main() -> None:
         temporary.write_text(json.dumps(results, indent=2) + "\n")
         temporary.replace(ROOT / "results.json")
         update_readme(results)
-    except ConfigurationError as exc:
-        print(f"Configuration error: {exc}", file=sys.stderr)
-        raise SystemExit(2) from None
     except Exception as exc:
-        # SDK errors may contain request credentials; print only the error type.
+        # Keep runtime failures distinct from missing PDF evidence.
         print(
-            f"Execution failed ({type(exc).__name__}). No complete results.json was written. Check the provider configuration, network, and local index.",
+            f"Execution failed ({type(exc).__name__}). No complete results.json was written. Check the local PDF, cached embedding model, and ChromaDB index.",
             file=sys.stderr,
         )
         raise SystemExit(1) from None

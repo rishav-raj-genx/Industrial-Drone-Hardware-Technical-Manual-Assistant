@@ -1,0 +1,6 @@
+Collection: aerovantage_x9_manual
+Chunks: 100
+Embedding digest before: f7f95f0555c4cb5bcdebba43f4f6dd4f6228d01dfcb62d4c95d8f1b24e4bcc40
+Embedding digest after: f7f95f0555c4cb5bcdebba43f4f6dd4f6228d01dfcb62d4c95d8f1b24e4bcc40
+Two actual extractive RAG runs returned identical dictionaries.
+Document embeddings were unchanged on reload.

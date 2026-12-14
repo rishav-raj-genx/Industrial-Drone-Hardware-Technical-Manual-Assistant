@@ -29,4 +29,4 @@ jobs:
       - name: Check CLI entry point
         run: uv run python -m src.ingest --help
       - name: Explain local assessment requirement
-        run: echo 'Full assessment requires the confidential assigned PDF locally. See README.md for the current live provider execution status.'
+        run: echo 'Full assessment requires the confidential assigned PDF locally. See README.md for the extractive RAG execution evidence.'
