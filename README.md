@@ -1,4 +1,4 @@
-# Project 3: Industrial Drone & Hardware Technical Manual Assistant
+# Industrial Drone & Hardware Technical Manual Assistant
 
 **PDF-grounded extractive RAG with persistent ChromaDB.** The system embeds each question, retrieves relevant manual chunks, and returns a verbatim passage with its page and chunk citation.
 
@@ -41,7 +41,11 @@ uv run python main.py
 uv run pytest -v
 ```
 
-The first run downloads the public MiniLM embedding weights. Subsequent runs use cached weights and persisted document embeddings. No `.env` setup is needed. Runtime tests verify the full assessment in a fresh process with network connections blocked.
+The first run downloads the public MiniLM embedding weights. Subsequent runs use cached weights and persisted document embeddings. No `.env` setup is needed.
+
+**Confidential PDF & CI Boundary:** The assigned 50-page manual (`aerovantage_x9_drone_manual_50p.pdf`) is intentionally excluded from Git via `.gitignore`. Without the local PDF, `ruff check .`, `ruff format --check .`, CLI help (`python -m src.ingest --help`), and the 4 PDF-independent input-validation tests pass; the remaining 21 end-to-end tests require placing `aerovantage_x9_drone_manual_50p.pdf` in the repository root or `data/`.
+
+**Deployment Scope:** Local Python CLI/RAG pipeline dependent on a confidential local PDF and persistent ChromaDB storage; public web deployment is intentionally omitted.
 
 The original PDF is needed to validate the index fingerprint. `.env`, `.venv/`, `chroma_db/`, caches, and the confidential PDF are excluded from Git. Existing local secrets are not read by the pipeline.
 
@@ -106,7 +110,7 @@ The test suite checks ingestion of all 50 pages, metadata and source-text equali
 
 ## Execution output screenshot
 
-[View the actual extractive RAG execution screenshot](outputs/execution.png)
+![Extractive RAG Execution Output](outputs/execution.png)
 
 To regenerate the screenshot from a fresh actual execution:
 
