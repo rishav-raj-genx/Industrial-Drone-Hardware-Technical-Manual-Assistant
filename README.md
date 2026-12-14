@@ -21,7 +21,7 @@ Optional configuration: copy `.env.example` to `.env` and set `CHROMA_PATH` to c
 ## Required Python function
 
 ```python
-from rag import answer
+from assistant import answer
 
 result = answer("What voltage triggers forced emergency RTH?")
 # {"answer": "<verbatim retrieved passage>", "sources": ["page 29 (p029-c005)"]}
@@ -129,6 +129,8 @@ The script executes `assessment.py`, saves its real stdout, and takes a browser 
 
 ![Project execution output](outputs/execution.png)
 
-Both verification passes passed: **21 tests and all 5 assessment questions per pass**, plus dependency, lint, formatting, and persisted-index checks.
+Both verification passes passed: **22 tests and all 5 assessment questions per pass**, plus dependency, lint, formatting, and persisted-index checks.
 
 Verification logs from two complete passes are included in `outputs/verification-pass-1.txt` and `outputs/verification-pass-2.txt`.
+
+GitHub Actions checks source formatting, lint, and CLI startup. Full PDF assessment runs locally with the confidential manual; the committed logs document those real executions.

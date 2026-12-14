@@ -136,3 +136,9 @@ def test_cli_exact_not_found(case: AssessmentCase) -> None:
         text=True,
     )
     assert result.stdout == "[not found]\n"
+
+
+def test_assistant_entry_point() -> None:
+    from assistant import answer as public_answer
+
+    assert public_answer(CASES[2]["question"]) == answer(CASES[2]["question"])
