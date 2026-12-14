@@ -1,0 +1,3 @@
+$ uv run python main.py
+Configuration error: No LLM API key configured. Set GOOGLE_API_KEY, GROQ_API_KEY, or OPENAI_API_KEY in the local .env file or environment. Never paste keys into chat.
+Exit code: 2

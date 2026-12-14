@@ -8,20 +8,31 @@ The manual remains local because it is marked confidential. Place the original P
 
 ```mermaid
 flowchart TD
-    A[Assigned PDF: root or data/] --> B[PyMuPDF: exact one-based pages]
-    B --> C[RecursiveCharacterTextSplitter: 1000 characters / 200 overlap]
-    C --> D[HuggingFaceEmbeddings: all-MiniLM-L6-v2]
-    D --> E[(Persistent ChromaDB: chroma_db/)]
-    P[Populated collection and valid manifest] --> E
-    Q[Question] --> F[Local query embedding]
-    F --> G[Retrieve top 5 chunks]
-    E --> G
-    G --> H[Strict context-only system prompt]
-    K[Auto-detect Google / Groq / OpenAI key] --> L[Temperature-zero LLM]
-    H --> L
-    L --> M[Case-insensitive not-found guardrail]
-    M --> N[Answer dictionary with retrieved sources]
-    M --> O[Exact not-found answer with empty sources]
+    Q["Question"] --> V["Validate question"]
+    V --> K{"Provider API key configured?"}
+    K -->|No| E["Configuration error: no answer generated"]
+    K -->|Yes| P["Find local PDF and compute fingerprint"]
+    P --> C{"Chroma collection state"}
+    C -->|Populated and valid| R["Reload saved document embeddings"]
+    C -->|Missing| I["PyMuPDF: extract 50 pages with page metadata"]
+    C -->|Stale or incomplete| X["Index error: explicit rebuild required"]
+    I --> S["Recursive splitter: 1000 characters, 200 overlap"]
+    S --> H["Local HuggingFaceEmbeddings: all-MiniLM-L6-v2"]
+    H --> D[("chroma_db / aerovantage_x9_manual")]
+    D --> R
+    R --> B["Embed question locally"]
+    B --> T["Retrieve top 5 manual chunks"]
+    T --> A{"Chunks available?"}
+    A -->|No| N["Return exact not-found answer and empty sources"]
+    A -->|Yes| F["Strict PDF-only prompt with retrieved context"]
+    F --> L["Google, Groq, or OpenAI LLM: temperature 0"]
+    L --> O{"Model response"}
+    O -->|Contains not-found marker, case-insensitive| N
+    O -->|Non-empty answer| Y["Return answer text and Page / chunk references"]
+    O -->|Empty response| Z["Generation error: no complete assessment results"]
+    L -.->|Provider or network failure| Z
+    Y --> M["After all 5 questions: save results.json and update README"]
+    N --> M
 ```
 
 ## Setup
@@ -90,6 +101,18 @@ The implementation uses the exact signature `def answer(question: str) -> dict`.
 3. **Q3:** At what minimum per-cell voltage, in volts, does the X9 trigger a forced emergency Return-to-Home (RTH) landing?
 4. **Q4:** What is the maximum sustained wind speed at which the X9 is certified to operate safely?
 5. **Q5:** Who is the current Chief Executive Officer of DJI Innovations?
+
+## Actual RAG execution output
+
+The latest captured execution attempt is recorded verbatim below. The pipeline stopped before Q1 because no provider key is configured; it returned no assessment answer dictionaries. The expected answers in the comparison table are not generated RAG results.
+
+```text
+$ uv run python main.py
+Configuration error: No LLM API key configured. Set GOOGLE_API_KEY, GROQ_API_KEY, or OPENAI_API_KEY in the local .env file or environment. Never paste keys into chat.
+Exit code: 2
+```
+
+Set one supported provider key in the local `.env`, then run `uv run python main.py` to generate and save the actual Q1–Q5 answers. Never commit the key or paste it into chat.
 
 ## Expected versus actual generated answers
 
