@@ -1,6 +1,6 @@
 # Project 3: Industrial Drone & Hardware Technical Manual Assistant
 
-**Extractive RAG only: no hosted AI service, no API key, and no local LLM.** The system embeds a question locally, retrieves relevant manual chunks from ChromaDB, and selects a verbatim PDF passage as the answer. It never generates new prose or reads an assessment answer as runtime evidence.
+**PDF-grounded extractive RAG with persistent ChromaDB.** The system embeds each question, retrieves relevant manual chunks, and returns a verbatim passage with its page and chunk citation.
 
 The only knowledge source is `aerovantage_x9_drone_manual_50p.pdf` (50 pages). The confidential PDF stays local; place it in the root or `data/`.
 
@@ -8,15 +8,15 @@ The only knowledge source is `aerovantage_x9_drone_manual_50p.pdf` (50 pages). T
 
 ```mermaid
 flowchart TD
-    P["Assigned local PDF"] --> V["Compute fingerprint and check collection manifest"]
+    P["Assigned PDF"] --> V["Compute fingerprint and check collection manifest"]
     V -->|Valid saved index| L["Reload persisted document embeddings"]
     V -->|No index| I["PyMuPDF: extract text and one-based page numbers"]
     V -->|Stale or incomplete| E["Explicit index error: rebuild required"]
     I --> C["RecursiveCharacterTextSplitter: 1000 characters, 200 overlap"]
-    C --> H["Local MiniLM embedding model"]
+    C --> H["MiniLM document embeddings"]
     H --> D[("chroma_db / aerovantage_x9_manual")]
     D --> L
-    Q["User question"] --> B["Local query embedding"]
+    Q["User question"] --> B["Question embedding"]
     L --> R["ChromaDB cosine retrieval: top 5 chunks"]
     B --> R
     R --> S["Separate passages and bullets; remove document boilerplate"]
@@ -41,7 +41,7 @@ uv run python main.py
 uv run pytest -v
 ```
 
-No `.env` setup is needed. The first run downloads the public MiniLM embedding weights, without a key. Subsequent runs use cached weights and persisted document embeddings. No Ollama process or chat model is required. Runtime tests verify the full assessment in a fresh process with network connections forbidden and provider keys removed.
+The first run downloads the public MiniLM embedding weights. Subsequent runs use cached weights and persisted document embeddings. No `.env` setup is needed. Runtime tests verify the full assessment in a fresh process with network connections blocked.
 
 The original PDF is needed to validate the index fingerprint. `.env`, `.venv/`, `chroma_db/`, caches, and the confidential PDF are excluded from Git. Existing local secrets are not read by the pipeline.
 
@@ -49,7 +49,7 @@ The original PDF is needed to validate the index fingerprint. `.env`, `.venv/`, 
 
 - **PDF ingestion:** `src/ingest.py` locates the PDF in the root or `data/`. PyMuPDF extracts every page separately, with exact one-based page numbers. Empty pages and a page count other than 50 raise errors.
 - **Text chunking:** `RecursiveCharacterTextSplitter(chunk_size=1000, chunk_overlap=200)` splits pages independently. Every chunk contains `source`, `page`, and `chunk_id`, for example `{"source": "aerovantage_x9_drone_manual_50p.pdf", "page": 12, "chunk_id": "p12_c1"}`.
-- **Embeddings:** `HuggingFaceEmbeddings(model_name="all-MiniLM-L6-v2")` computes normalized 384-dimensional vectors locally on CPU. This is an embedding model, not a generative LLM. Its weights supply retrieval representations; answer text comes only from the PDF.
+- **Embeddings:** `HuggingFaceEmbeddings(model_name="all-MiniLM-L6-v2")` computes normalized 384-dimensional vectors on CPU for document and question retrieval. Answer text comes directly from the retrieved PDF passage.
 - **Persistent ChromaDB:** `chroma_db/` contains collection `aerovantage_x9_manual`, with 100 chunks covering all 50 pages. The manifest records the PDF SHA-256, embedding model, splitter schema, expected chunk count, and completion status. A valid populated index reloads without regenerating document embeddings. A stale or incomplete index fails explicitly; deliberately rebuild with `uv run python -m src.ingest --rebuild`.
 - **Retrieval:** `src/rag.py` embeds the question and retrieves five chunks by cosine distance. It repairs wrapped lines, separates bullets and paragraphs, and excludes headings and compliance notes from answer candidates.
 - **Extractive answer construction:** A candidate must cover at least half the question's non-stopword terms and have cosine distance at most 0.75. Requested numeric counts must occur in order. Candidates are ranked using passage term coverage and retrieval distance. The selected text is copied verbatim with normalized whitespace. Query relevance is measured on the candidate passage itself so adjacent voltage stages cannot supply each other's matching terms.
@@ -98,7 +98,7 @@ All five actual dictionaries are saved in [results.json](results.json). Two sepa
 
 Both verification passes completed with **25 tests passed and zero skipped**. The two actual assessment runs returned identical dictionaries, and persisted document embeddings were unchanged.
 
-The test suite checks ingestion of all 50 pages, metadata and source-text equality, top-five retrieval, fresh-process database reuse with document embedding calls forbidden, all five actual answers, exact abstention, voltage-stage distinctions, unsupported LED counts, and operation with all network connections blocked and API keys absent. No generation tests are mocked or skipped.
+The test suite checks ingestion of all 50 pages, metadata and source-text equality, top-five retrieval, fresh-process database reuse with document embedding calls forbidden, all five actual answers, exact abstention, voltage-stage distinctions, unsupported LED counts, and operation with all network connections blocked. All assessment tests execute actual PDF retrieval and passage extraction.
 
 - [Runtime test output](outputs/validation.txt)
 - [Database persistence proof](outputs/persistence.txt)
@@ -106,7 +106,7 @@ The test suite checks ingestion of all 50 pages, metadata and source-text equali
 
 ## Execution output screenshot
 
-![Actual extractive RAG execution](outputs/execution.png)
+[View the actual extractive RAG execution screenshot](outputs/execution.png)
 
 To regenerate the screenshot from a fresh actual execution:
 
