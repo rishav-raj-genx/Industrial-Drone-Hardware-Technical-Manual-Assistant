@@ -1,0 +1,8 @@
+.venv/
+__pycache__/
+*.py[cod]
+.env
+.env.*
+.chroma/
+aerovantage_x9_drone_manual_50p.pdf
+.DS_Store
